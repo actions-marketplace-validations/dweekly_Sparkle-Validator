@@ -5,6 +5,73 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Wait for npm tarball availability before updating Homebrew, and make tap
+  updates safe to retry after a partial release failure.
+- Explicitly trust the Sparkle Validator formula for Homebrew 6 installations;
+  add independently runnable verification for published releases.
+
+## [1.3.0] - 2026-09-18
+
+Sparkle 2.10 compatibility checks, stricter signature metadata validation, and
+security hardening across the CLI, library, web app, and GitHub Action.
+Requires Node.js 22 or later (previously 20).
+
+### Added
+
+- Check the macOS 12 minimum for updates bundling Sparkle 2.10 or later with
+  `--target-sparkle-version`. Use `300=2.10.0` to target one build in a feed
+  containing historical releases; unmatched or ambiguous targets report E037.
+- Signed-feed metadata mode (`--require-signed-feed`) requires Ed25519 enclosure
+  signatures and signature/length metadata on in-app release notes. Checks cover
+  encoding and length, not cryptographic authenticity.
+- Validate release-note signature formats and qualified `sparkle:length`,
+  hardware requirements, and minimum update versions.
+- Export `RULE_CATALOG` and `consolidateDiagnostics()` for library consumers.
+- Keyboard-accessible diagnostic sections, visible option help, and Sparkle 2.10
+  examples on the website.
+- Self-contained XSD downloads, including `xml.xsd`, for offline validation.
+
+### Changed
+
+- Require Node.js 22 or later; CI tests Node 22 and 24.
+- Preserve every diagnostic occurrence in `result.diagnostics`. Consumers that
+  want grouped output can use `consolidateDiagnostics()`.
+- Disambiguate warning IDs: W044 (conflicting versions), W045/W046 (invalid
+  minimum/maximum macOS), W047 (enclosure-only version), and W048/W049 (minimum
+  update version checks).
+
+### Fixed
+
+- Prioritize the enclosure's `sparkle:version` attribute over the item element
+  and recognize supported Sparkle namespace aliases.
+- Require a destination for informational updates and inspect all localized
+  release-note links. Resolve relative URLs with `--base-url` or the fetched
+  feed's final URL.
+- Reject malformed base64 signatures, including excessive padding.
+- Read full resource sizes from HTTP 206 `Content-Range`; treat unknown totals
+  as unverifiable instead of comparing an archive against a one-byte chunk.
+- Restrict required signed-note metadata to in-app `releaseNotesLink`, rather
+  than browser-only `fullReleaseNotesLink`.
+- Correct schema attribute namespaces and fail offline schema tests when
+  compilation fails. Build before tests on clean checkouts.
+
+### Security
+
+- Refresh development dependencies to patched releases for npm audit findings.
+- Pass GitHub Action inputs as data arguments to a single validator invocation,
+  eliminating shell interpolation of feed content and options.
+- Filter private IPv4/IPv6 addresses, cloud metadata destinations, DNS answers,
+  and every redirect in the web proxy. Limit redirects to five, responses to
+  1 MB, and requests to a 10-second default timeout.
+- DNS prechecks cannot guarantee connection-level protection against rebinding;
+  this is an accepted limitation documented in `SECURITY.md`.
+- Bound remote-check concurrency to 1–50 and timeouts to 1–60000 ms, and clean
+  up timers and response streams.
+
 ## [1.2.1] - 2026-04-29
 
 Maintenance release. No user-facing validator behavior changes.

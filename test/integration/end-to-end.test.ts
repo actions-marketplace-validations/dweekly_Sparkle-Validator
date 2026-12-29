@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { describe, it, expect, beforeAll } from "vitest";
+import { readFileSync, existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 import { validate } from "../../src/core/validator.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -65,9 +66,26 @@ describe("valid fixtures", () => {
     expect(minUpdateDiag).toBeDefined();
     expect(minUpdateDiag!.message).toContain("200");
   });
+
+  it("sparkle-2.10-mixed-history.xml is valid and passes Sparkle 2.10 target context", () => {
+    const xml = readFixture("valid", "sparkle-2.10-mixed-history.xml");
+    const result = validate(xml, { targetSparkleVersion: "200=2.10.0" });
+    expect(result.valid).toBe(true);
+    expect(result.errorCount).toBe(0);
+  });
 });
 
 describe("invalid fixtures", () => {
+  beforeAll(() => {
+    const cliPath = resolve(process.cwd(), "dist/cli/index.js");
+    if (!existsSync(cliPath)) {
+      execFileSync("npm", ["run", "build"], {
+        cwd: process.cwd(),
+        stdio: "ignore",
+      });
+    }
+  });
+
   it("malformed.xml produces E001", () => {
     const result = validate(readFixture("invalid", "malformed.xml"));
     expect(result.valid).toBe(false);
@@ -166,7 +184,7 @@ describe("invalid fixtures", () => {
     expect(result.warningCount).toBeGreaterThan(0);
     // Specific checks
     expect(result.diagnostics.some((d) => d.id === "W004")).toBe(true); // bad date
-    expect(result.diagnostics.some((d) => d.id === "W011")).toBe(true); // bad min version
+    expect(result.diagnostics.some((d) => d.id === "W045")).toBe(true); // bad min version
     expect(result.diagnostics.some((d) => d.id === "E022")).toBe(true); // bad installationType
     expect(result.diagnostics.some((d) => d.id === "E019")).toBe(true); // bad channel name
   });
@@ -278,11 +296,11 @@ describe("invalid fixtures", () => {
     expect(result.diagnostics.some((d) => d.id === "W040")).toBe(true);
   });
 
-  it("version-enclosure-only.xml produces W042", () => {
+  it("version-enclosure-only.xml produces W047", () => {
     const result = validate(
       readFixture("invalid", "version-enclosure-only.xml")
     );
-    expect(result.diagnostics.some((d) => d.id === "W042")).toBe(true);
+    expect(result.diagnostics.some((d) => d.id === "W047")).toBe(true);
   });
 
   it("deprecated-sparkle-os.xml produces W043", () => {
@@ -290,5 +308,41 @@ describe("invalid fixtures", () => {
       readFixture("invalid", "deprecated-sparkle-os.xml")
     );
     expect(result.diagnostics.some((d) => d.id === "W043")).toBe(true);
+  });
+
+  it("CLI accepts --target-sparkle-version and enforces E036 when missing macOS 12+", () => {
+    const cliPath = resolve(process.cwd(), "dist/cli/index.js");
+    const fixturePath = resolve(
+      process.cwd(),
+      "test/fixtures/valid/minimal.xml"
+    );
+
+    try {
+      execFileSync(
+        "node",
+        [cliPath, "--target-sparkle-version", "2.10.0", fixturePath],
+        { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] }
+      );
+      expect.unreachable("CLI should have exited non-zero due to E036");
+    } catch (err: unknown) {
+      const execErr = err as { status: number; stdout: string; stderr: string };
+      expect(execErr.status).toBe(1);
+      expect(execErr.stdout + execErr.stderr).toContain("E036");
+    }
+  });
+
+  it("CLI accepts --target-sparkle-version for targeted multi-item feed", () => {
+    const cliPath = resolve(process.cwd(), "dist/cli/index.js");
+    const fixturePath = resolve(
+      process.cwd(),
+      "test/fixtures/valid/sparkle-2.10-mixed-history.xml"
+    );
+
+    const stdout = execFileSync(
+      "node",
+      [cliPath, "--target-sparkle-version", "200=2.10.0", fixturePath],
+      { encoding: "utf-8" }
+    );
+    expect(stdout).toContain("VALID");
   });
 });

@@ -6,7 +6,8 @@
 
 <p align="center">
   A comprehensive validator for <a href="https://sparkle-project.org/">Sparkle</a> appcast.xml feeds.<br>
-  Available as a CLI tool, JavaScript library, and web application.
+  Available as a CLI tool, JavaScript library, web application, and GitHub Action.<br>
+  <strong>Appcast validation updated for Sparkle 2.10.0.</strong>
 </p>
 
 <p align="center">
@@ -17,6 +18,11 @@
 </p>
 
 > **Note:** This is an independent community project. It is not affiliated with, endorsed by, or sponsored by the official Sparkle project or its maintainers.
+
+Validation covers appcast structure, metadata, and compatibility rules through
+Sparkle **2.10.0**, including the macOS 12 minimum for targeted updates and signed
+release-note metadata. Signature checks validate format and length; they do not
+verify cryptographic authenticity or test installation of an update.
 
 ## Methodology
 
@@ -35,7 +41,7 @@ This empirical approach ensures the validator catches issues that actually matte
 
 ## Features
 
-- Validates Sparkle appcast.xml feeds against all known requirements
+- Validates Sparkle appcast.xml structure, metadata, and compatibility rules
 - Reports errors, warnings, and informational messages with line numbers
 - Provides fix suggestions for common issues
 - Works as CLI, library, web app, or GitHub Action
@@ -45,7 +51,7 @@ This empirical approach ensures the validator catches issues that actually matte
   - Enclosure attributes (url, length, type)
   - URL validity
   - Date formats (RFC 2822)
-  - Signatures (EdDSA/DSA)
+  - Signature metadata format and length (EdDSA/DSA)
   - System requirements
   - Delta updates
   - Phased rollouts
@@ -57,6 +63,8 @@ This empirical approach ensures the validator catches issues that actually matte
 Try it online at [SparkleValidator.com](https://sparklevalidator.com)
 
 ## CLI Installation
+
+Requires **Node.js 22 or later**.
 
 ```bash
 npm install -g sparkle-validator
@@ -72,7 +80,8 @@ Or with Homebrew:
 
 ```bash
 brew tap dweekly/sparkle-validator
-brew install sparkle-validator
+brew trust --formula dweekly/sparkle-validator/sparkle-validator
+brew install dweekly/sparkle-validator/sparkle-validator
 ```
 
 ## CLI Usage
@@ -110,12 +119,25 @@ sparkle-validator --check-urls --timeout 30000 appcast.xml
 | `-f, --format <type>` | Output format: `text` (default) or `json` |
 | `-s, --strict` | Treat warnings as errors |
 | `-c, --check-urls` | Check that URLs exist and sizes match |
+| `--target-sparkle-version <version>` | Bundled Sparkle version; use `300=2.10.0` to target build 300 in a multi-item feed |
+| `--require-signed-feed` | Require Ed25519 signature metadata on enclosures and signature/length metadata on in-app release notes |
+| `--base-url <url>` | Resolve relative resource URLs against this URL |
 | `--timeout <ms>` | Timeout for URL checks (default: 10000ms) |
 | `--no-info` | Suppress informational messages |
 | `--no-color` | Disable colored output |
 | `-q, --quiet` | Only show errors |
 | `-v, --version` | Show version number |
 | `-h, --help` | Show help |
+
+For Sparkle 2.10 updates in a mixed-history feed:
+
+```bash
+sparkle-validator --target-sparkle-version 300=2.10.0 appcast.xml
+```
+
+Replace `300` with the update’s build version. A bare `2.10.0` is suitable only
+for a single-item feed. Signature checks validate metadata format and length;
+they do not verify cryptographic authenticity.
 
 ### Exit Codes
 
@@ -130,6 +152,11 @@ sparkle-validator --check-urls --timeout 30000 appcast.xml
 ### GitHub Action
 
 Use the official GitHub Action for the simplest integration:
+
+`@v1` follows releases within major version 1 and already includes the Sparkle
+2.10.0 checks shipped in **v1.3.0**. Existing `@v1` users do not need to change
+their Action reference. To pin this release, use `@v1.3.0`; users pinned to older
+releases must update their reference to receive these checks.
 
 ```yaml
 name: Validate Appcast
@@ -160,6 +187,18 @@ jobs:
           check-urls: true
 ```
 
+To check an update that bundles Sparkle 2.10.0 in a feed with older releases:
+
+```yaml
+- uses: dweekly/Sparkle-Validator@v1
+  with:
+    file: appcast.xml
+    target-sparkle-version: '300=2.10.0'
+```
+
+Replace `300` with the update's build version. For a single-item feed, use
+`target-sparkle-version: '2.10.0'`.
+
 #### Action Inputs
 
 | Input | Description | Default |
@@ -169,6 +208,10 @@ jobs:
 | `check-urls` | Verify enclosure URLs exist | `false` |
 | `timeout` | URL check timeout (ms) | `10000` |
 | `quiet` | Only show errors | `false` |
+| `no-info` | Suppress informational diagnostics | `false` |
+| `base-url` | Base URL for relative resource links | (none) |
+| `require-signed-feed` | Require signature metadata; does not verify authenticity | `false` |
+| `target-sparkle-version` | Bundled Sparkle version, e.g. `300=2.10.0` | (none) |
 | `format` | Output format: `text` or `json` | `text` |
 
 #### Action Outputs
@@ -269,7 +312,7 @@ interface Diagnostic {
 
 ## Validation Rules
 
-### Errors (E001-E031, excluding E026)
+### Errors (E001-E037, excluding E026)
 
 | ID | Description |
 |----|-------------|
@@ -292,9 +335,18 @@ interface Diagnostic {
 | E028 | Content-Length doesn't match declared length (`--check-urls`) |
 | E029 | Version string is empty or whitespace-only |
 | E030 | Invalid `sparkle:os` value (must be "macos" or "windows") |
-| E031 | Invalid Ed25519/DSA signature (malformed base64 or wrong length) |
+| E031 | Invalid Ed25519/DSA enclosure signature (malformed base64 or wrong length) |
+| E032 | Enclosure missing required `sparkle:edSignature` in signed-feed mode |
+| E033 | Release note link signature is malformed |
+| E034 | Release note link `sparkle:length` is not a valid non-negative integer |
+| E035 | Release note link missing required signature or length in signed-feed mode |
+| E036 | Item bundling Sparkle 2.10+ requires `minimumSystemVersion` >= 12.0 |
+| E037 | Unmatched or ambiguous target Sparkle version configuration |
 
-### Warnings (W001-W043)
+> **Note on Signature Verification Scope:**
+> Signature format validation (`E031`, `E033`, `E035`) checks base64 encoding integrity, padding, and exact decoded byte sizes (e.g. exactly 64 bytes for Ed25519). Offline validation does not cryptographically authenticate payloads against private/public keys, which requires out-of-band key distribution.
+
+### Warnings (W001-W051)
 
 | ID | Description |
 |----|-------------|
@@ -304,7 +356,9 @@ interface Diagnostic {
 | W007-W008 | Redundant version declarations |
 | W009 | No release notes |
 | W010 | Non-standard MIME type |
-| W011-W013 | System version format issues |
+| W011 | Missing enclosure length attribute |
+| W012 | Missing enclosure type attribute |
+| W013 | minimumSystemVersion is greater than maximumSystemVersion |
 | W014 | (Moved to I011) |
 | W016 | Unencoded URL characters |
 | W017 | informationalUpdate with enclosure |
@@ -331,8 +385,16 @@ interface Diagnostic {
 | W039 | XML declaration missing encoding attribute |
 | W040 | Channel has language but items have different lang |
 | W041 | Version missing but deducible from filename (Sparkle fallback) |
-| W042 | Version only as enclosure attribute (prefer `<sparkle:version>` element) |
+| W042 | Sparkle namespace URI differs from canonical |
 | W043 | `sparkle:os` deprecated (prefer separate feeds per platform) |
+| W044 | Conflicting version between `<sparkle:version>` element and enclosure attribute |
+| W045 | Invalid `minimumSystemVersion` format |
+| W046 | Invalid `maximumSystemVersion` format |
+| W047 | Version only as enclosure attribute (prefer `<sparkle:version>` element) |
+| W048 | `minimumUpdateVersion` format invalid or empty |
+| W049 | `minimumUpdateVersion` is greater than item version (unreachable update) |
+| W050 | `sparkle:length` on release notes link is 0 |
+| W051 | Release notes link uses unqualified `length` instead of `sparkle:length` |
 
 ### Info (I001-I012)
 

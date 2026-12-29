@@ -54,6 +54,8 @@ export interface XmlElement {
   column: number;
   /** Parent element (undefined for root) */
   parent?: XmlElement;
+  /** Namespace mappings in scope on this element */
+  namespaces?: Record<string, string>;
 }
 
 /** An XML attribute */
@@ -92,8 +94,46 @@ export interface XmlDocument {
   namespaces: Record<string, string>;
 }
 
+export interface SparkleItemTarget {
+  /** Effective item build version (e.g. "300" or "2.0") */
+  itemVersion?: string;
+  /** Optional enclosure URL to disambiguate items */
+  enclosureUrl?: string;
+  /** Sparkle version bundled in this update (e.g. "2.10.0", "2.10") */
+  sparkleVersion: string;
+}
+
+/**
+ * Configuration options for validation.
+ */
+export interface ValidationOptions {
+  /**
+   * Require signed feeds / signatures.
+   * When true, enclosures and external release notes must provide valid Ed25519 signatures.
+   * Note: format validation verifies encoding and byte length; it does not verify cryptographic authenticity.
+   */
+  requireSignedFeed?: boolean;
+
+  /**
+   * Base URL / Feed URL for resolving relative links and verifying scheme context.
+   */
+  baseUrl?: string;
+
+  /**
+   * Target Sparkle version bundled in an update (e.g. "2.10.0" or "300=2.10.0").
+   * Used for item-specific compatibility checks.
+   */
+  targetSparkleVersion?: string;
+
+  /**
+   * Explicit item targets mapping updates to the Sparkle version they bundle.
+   */
+  sparkleItemTargets?: SparkleItemTarget[];
+}
+
 /** A validation rule function */
 export type ValidationRule = (
   doc: XmlDocument,
-  diagnostics: Diagnostic[]
+  diagnostics: Diagnostic[],
+  options?: ValidationOptions
 ) => void;

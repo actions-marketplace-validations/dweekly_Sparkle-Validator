@@ -27,6 +27,30 @@ describe("enclosure rules", () => {
     expect(result.diagnostics.some((d) => d.id === "E009")).toBe(false);
   });
 
+  it("E009: reports missing destination when informationalUpdate has neither enclosure nor link (Finding 9 counterexample)", () => {
+    const xml = wrap(`<sparkle:informationalUpdate/>`);
+    const result = validate(xml);
+    expect(result.diagnostics.some((d) => d.id === "E009")).toBe(true);
+  });
+
+  it("E009: reports missing destination when informationalUpdate has empty link (Finding 9)", () => {
+    const xml = wrap(`
+      <sparkle:informationalUpdate/>
+      <link/>
+    `);
+    const result = validate(xml);
+    expect(result.diagnostics.some((d) => d.id === "E009")).toBe(true);
+  });
+
+  it("accepts informationalUpdate with usable link", () => {
+    const xml = wrap(`
+      <sparkle:informationalUpdate/>
+      <link>https://example.com/info</link>
+    `);
+    const result = validate(xml);
+    expect(result.diagnostics.some((d) => d.id === "E009")).toBe(false);
+  });
+
   it("E010: reports missing url on enclosure", () => {
     const xml = wrap(`<enclosure length="1" type="application/octet-stream"/>`);
     const result = validate(xml);
@@ -189,6 +213,25 @@ describe("enclosure rules", () => {
     );
     const result = validate(xml);
     expect(result.diagnostics.some((d) => d.id === "E031")).toBe(false);
+  });
+
+  it("E032: reports missing sparkle:edSignature when requireSignedFeed option is enabled", () => {
+    const xml = wrap(
+      `<enclosure url="https://example.com/a.zip" length="1" type="application/octet-stream"/>`
+    );
+    const result = validate(xml, { requireSignedFeed: true });
+    expect(result.diagnostics.some((d) => d.id === "E032")).toBe(true);
+    expect(result.valid).toBe(false);
+  });
+
+  it("passes requireSignedFeed when enclosure has valid sparkle:edSignature", () => {
+    const validSig =
+      "eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eA==";
+    const xml = wrap(
+      `<enclosure url="https://example.com/a.zip" length="1" type="application/octet-stream" sparkle:edSignature="${validSig}"/>`
+    );
+    const result = validate(xml, { requireSignedFeed: true });
+    expect(result.diagnostics.some((d) => d.id === "E032")).toBe(false);
   });
 
   it("I012: reports delta referencing non-existent version as info", () => {
